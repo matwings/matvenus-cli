@@ -1,16 +1,7 @@
-# Dependencies
-node_modules/
-
-# Build artifacts
-dist/
-
-# NPM tarball
+/node_modules/
+/binaries/
+/.local/
+/matvenus
+/matvenus.exe
 *.tgz
-
-# Environment variables
-.env
-.env.*
-
-# OS files
 .DS_Store
-Thumbs.db

@@ -1,0 +1,81 @@
+name: CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.build.outputs.version }}
+      tag:
+        value: ${{ jobs.build.outputs.tag }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Validate release tag and set package version
+        if: github.event_name == 'release'
+        id: release
+        run: |
+          node scripts/version.js
+          npm version --allow-same-version --no-git-tag-version --ignore-scripts "${GITHUB_REF_NAME#v}"
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - run: npm run build
+      - run: npm test
+      - run: npm pack --ignore-scripts --silent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: matwings-matvenus-cli-*.tgz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+      - name: Test the packed CLI
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          npm install --ignore-scripts --offline --no-audit --no-fund --no-save ./matwings-matvenus-cli-*.tgz
+          npm exec --offline -- matvenus --version
+          MATVENUS_PACKAGE_ROOT=./node_modules/@matwings/matvenus-cli npm test

@@ -1,24 +1,29 @@
 {
   "name": "@matwings/matvenus-cli",
-  "version": "0.2.4",
-  "description": "Standalone MCP server for MatVenus protein tools",
+  "version": "1.0.0",
+  "description": "Official command-line client for the MatwingsVenus Open Platform",
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/matwings/matvenus-cli"
+    "url": "git+https://github.com/matwings/matvenus-cli.git"
   },
-  "main": "dist/index.js",
   "bin": {
-    "matvenus-cli": "bin/cli.js"
+    "matvenus": "bin/matvenus.js"
   },
+  "files": [
+    "bin/matvenus.js",
+    "binaries",
+    "THIRD_PARTY_NOTICES.txt"
+  ],
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/index.js"
+    "build": "node scripts/build.js",
+    "test": "node --test tests/npm.test.js tests/version.test.js"
   },
-  "dependencies": {
-    "commander": "^12.0.0"
+  "engines": {
+    "node": ">=18"
   },
-  "devDependencies": {
-    "@types/node": "^20.10.0",
-    "typescript": "^5.3.0"
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

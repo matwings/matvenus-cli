@@ -4,24 +4,46 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       id-token: write
       contents: read
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      DIST_TAG: ${{ needs.verify.outputs.tag }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Publish to NPM
-        run: npm publish --provenance --access public
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+      - name: Publish the tested archive to npm
+        run: |
+          test -n "$VERSION"
+          test "$DIST_TAG" = latest || test "$DIST_TAG" = next
+          npm publish "matwings-matvenus-cli-$VERSION.tgz" --tag "$DIST_TAG" --provenance --access public
+      - name: Verify npm distribution tag
+        run: |
+          for attempt in {1..12}; do
+            if [[ "$(npm view "@matwings/matvenus-cli@$DIST_TAG" version --prefer-online)" == "$VERSION" ]]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
