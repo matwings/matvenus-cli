@@ -76,6 +76,7 @@ jobs:
         env:
           EXPECTED_VERSION: ${{ needs.build.outputs.version }}
         run: |
-          npm install --ignore-scripts --offline --no-audit --no-fund --no-save ./matwings-matvenus-cli-*.tgz
-          npm exec --offline -- matvenus --version
-          MATVENUS_PACKAGE_ROOT=./node_modules/@matwings/matvenus-cli npm test
+          mkdir smoke
+          npm install --prefix ./smoke --ignore-scripts --offline --no-audit --no-fund --no-save ./matwings-matvenus-cli-*.tgz
+          ./smoke/node_modules/.bin/matvenus --version
+          MATVENUS_PACKAGE_ROOT=./smoke/node_modules/@matwings/matvenus-cli npm test
