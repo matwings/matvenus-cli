@@ -18,7 +18,7 @@ jobs:
   publish:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
@@ -40,10 +40,16 @@ jobs:
           npm publish "matwings-matvenus-cli-$VERSION.tgz" --tag "$DIST_TAG" --provenance --access public
       - name: Verify npm distribution tag
         run: |
-          for attempt in {1..12}; do
-            if [[ "$(npm view "@matwings/matvenus-cli@$DIST_TAG" version --prefer-online)" == "$VERSION" ]]; then
-              exit 0
+          # The registry accepts a publication before the new version is searchable.
+          for attempt in {1..60}; do
+            if current=$(npm view @matwings/matvenus-cli "dist-tags.$DIST_TAG" --prefer-online --fetch-retries=0 --fetch-timeout=10000); then
+              if [[ "$current" == "$VERSION" ]]; then
+                echo "$DIST_TAG now points to $VERSION"
+                exit 0
+              fi
             fi
-            sleep 5
+            echo "Waiting for npm to expose $DIST_TAG at $VERSION ($attempt/60)"
+            sleep 15
           done
+          echo "::error::npm accepted $VERSION but $DIST_TAG is not verified. Check the registry before retrying publication."
           exit 1
