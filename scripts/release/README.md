@@ -103,3 +103,14 @@ Run `npm run build` in a clean checkout. The npm build uses the same compiler,
 target list and version checks. It only writes the executables in `binaries/`.
 The npm package is published using GitHub Actions trusted publishing. It does
 not contain standalone installers or require the standalone signing key.
+
+The hosted smoke tests run the archive on Linux x64 and arm64, macOS Intel
+and Windows x64. Verify each preview and stable archive on Apple Silicon too.
+On a native arm64 Mac, use an empty test directory and the exact archive:
+
+```sh
+prefix="$(mktemp -d)"
+npm install --prefix "$prefix" --offline --no-save --ignore-scripts --no-audit --no-fund "$archive"
+"$prefix/node_modules/.bin/matvenus" --version
+MATVENUS_PACKAGE_ROOT="$prefix/node_modules/@matwings/matvenus-cli" EXPECTED_VERSION="$version" npm test
+```
