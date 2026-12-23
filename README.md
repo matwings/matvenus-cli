@@ -9,27 +9,27 @@ Use `matvenus` to browse the MatwingsVenus Open Platform tool catalog, check pri
 
 Open this repository in an assistant that can run local commands, or attach [SKILL.md](https://github.com/matwings/matvenus-cli/blob/main/skills/matvenus/SKILL.md). Send this message:
 
-> Use the matvenus skill to install MatVenus CLI 2.0.0, configure https://platform-test.matvenus.com, guide me through browser sign-in and list five available tools.
+> Use the matvenus skill to install MatVenus CLI 1.0.1-rc.1 from npm, configure https://platform-test.matvenus.com, guide me through browser sign-in and list five available tools.
 
-> 请用 matvenus Skill 在本机安装 MatVenus CLI 2.0.0，配置 https://platform-test.matvenus.com，引导我在浏览器登录，再列出 5 个可用工具。
+> 请用 matvenus Skill 从 npm 安装 MatVenus CLI 1.0.1-rc.1 测试版，配置 https://platform-test.matvenus.com，引导我在浏览器登录，再列出 5 个可用工具。
 
-Complete the browser confirmation yourself. Keep the confirmation code and API keys out of chat. To install the Skill from GitHub, run `npx skills add matwings/matvenus-cli --skill matvenus` and select your assistant. The npm package also contains `skills/matvenus/SKILL.md`.
+Complete the browser confirmation yourself. Keep the confirmation code and API keys out of chat. Install the Skill with `npx skills add matwings/matvenus-cli --skill matvenus` or use the copy in `skills/matvenus/SKILL.md`.
 
-## Install manually
+## Install the npm preview
 
-With Node.js 18 or newer and npm, install the CLI globally or run it once with npx.
+With Node.js 18 or newer and npm, install the preview explicitly. The default npm version 1.0.0 still uses the old quote workflow.
 
 ```sh
-npm install -g @matwings/matvenus-cli@2.0.0
+npm install -g @matwings/matvenus-cli@1.0.1-rc.1
 matvenus --version
-matvenus --help
-
-npx @matwings/matvenus-cli@2.0.0 --help
+matvenus --json --help
 ```
 
-The package includes native Go executables for macOS and Linux (x64 and arm64) and Windows (x64). Installation needs no Go toolchain or additional downloads from GitHub. To try a preview when available, install `@matwings/matvenus-cli@next`.
+Expect version `1.0.1-rc.1`. Check that the command list includes `jobs validate` and omits `quotes create` before using the current job API.
 
-**Upgrading from 1.x** — The platform selects the tool version. Remove `quotes create` and `--tool-version` from scripts. Omit `tool_version`, `quote_id` and `max_amount` from job JSON, including null values. The CLI no longer generates a submission key or stores local receipts. Save the job ID and supply a unique key on the first attempt if you need safe retries.
+The package includes native Go executables for macOS and Linux (x64 and arm64) and Windows (x64).
+
+**Migrating scripts from the quote workflow** — The platform selects the tool version. Remove `quotes create` and `--tool-version` from scripts. Omit `tool_version`, `quote_id` and `max_amount` from job JSON, including null values. The CLI no longer generates a submission key or stores local receipts. Save the job ID and supply a unique key on the first attempt if you need safe retries.
 
 **Upgrading from 0.x** — Version 1 replaces the TypeScript client. The command is now `matvenus`. Configure the platform API origin and sign in again. Scripts using `matvenus-cli`, `MATVENUS_BEARER_TOKEN` or the old per-tool commands need updating.
 
@@ -110,7 +110,7 @@ go test ./...
 go run ./cmd/matvenus --help
 ```
 
-In a clean checkout, run `npm ci`, `npm run build`, `npm test` and `npm pack`. The build creates a new `binaries/` directory. Publishing a GitHub Release with a tag such as `v2.0.0` builds the matching npm version. Mark preview tags such as `v2.0.0-rc.1` as pre-releases to publish under `next`. Stable versions use `latest`.
+In a clean checkout, run `npm ci`, `npm run build`, `npm test` and `npm pack`. The build creates a new `binaries/` directory. The GitHub Release workflow publishes verified pre-release builds to npm `next` and stable builds to `latest`.
 
 The [standalone installer build](https://github.com/matwings/matvenus-cli/blob/main/scripts/release/README.md) is a separate signed distribution process.
 

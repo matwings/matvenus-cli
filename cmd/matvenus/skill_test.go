@@ -25,13 +25,21 @@ func TestSkillCommands(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	const id = "00000000-0000-4000-8000-000000000001"
 	examples := regexp.MustCompile("`matvenus ([^`\\n]+)`").FindAllSubmatch(doc, -1)
-	var checkedVersion, configured, validate, submit, retry, list bool
+	var checkedVersion, checkedHelp, configured, validate, submit, retry, list bool
 	for _, example := range examples {
 		command := string(example[1])
 		if command == "login" { // Interactive instruction for the user.
 			continue
 		}
 		switch command {
+		case "--json --help":
+			var out bytes.Buffer
+			var help struct{ Commands []string }
+			if run(strings.Fields(command), &out, io.Discard) != 0 || json.Unmarshal(out.Bytes(), &help) != nil || !slices.Contains(help.Commands, "jobs validate") || slices.Contains(help.Commands, "quotes create") {
+				t.Fatalf("incompatible command list: %s", out.String())
+			}
+			checkedHelp = true
+			continue
 		case "--json --version":
 			var out bytes.Buffer
 			var info struct{ Name, Version string }
@@ -99,7 +107,7 @@ func TestSkillCommands(t *testing.T) {
 			t.Errorf("%s: expected origin validation, got exit %d and %s", command, code, out.String())
 		}
 	}
-	if !checkedVersion || !configured {
+	if !checkedVersion || !checkedHelp || !configured {
 		t.Fatal("missing setup examples")
 	}
 	if !validate || !submit || !retry || !list {
