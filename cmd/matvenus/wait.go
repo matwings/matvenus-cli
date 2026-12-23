@@ -79,27 +79,3 @@ func waitJob(ctx context.Context, client *api.Client, jobID string, interval tim
 		}
 	}
 }
-
-// waitSubmittedJob retains the locally verified submission identity in both
-// terminal results and errors. The wait deadline begins after durable admission.
-func waitSubmittedJob(ctx context.Context, client *api.Client, receipt json.RawMessage, interval time.Duration) (json.RawMessage, *api.Error, int) {
-	var submitted struct {
-		ID  string `json:"id"`
-		Key string `json:"submission_key"`
-	}
-	if json.Unmarshal(receipt, &submitted) != nil || submitted.ID == "" || submitted.Key == "" {
-		e := api.Local("CLI_PROTOCOL_ERROR", "Missing submitted Job identity", 8)
-		return nil, e, e.Exit
-	}
-	body, e, exit := waitJob(ctx, client, submitted.ID, interval)
-	if e != nil {
-		e.SubmissionKey = submitted.Key
-		return nil, e, exit
-	}
-	var result map[string]json.RawMessage
-	// waitJob has already validated an object and the original Job ID.
-	_ = json.Unmarshal(body, &result)
-	result["submission_key"], _ = json.Marshal(submitted.Key)
-	body, _ = json.Marshal(result)
-	return body, nil, exit
-}

@@ -11,7 +11,7 @@ import (
 	"github.com/matwings/matvenus-cli/internal/submissions"
 )
 
-// SubmitMultipart streams previously hashed snapshots with one bounded payload
+// SubmitMultipart streams private snapshots with one bounded payload
 // field. No upload bytes are buffered in memory and no automatic retry is added.
 func (c *Client) SubmitMultipart(ctx context.Context, payload []byte, key string, files []submissions.Attachment) (json.RawMessage, *Error) {
 	var framing bytes.Buffer
@@ -50,6 +50,5 @@ func (c *Client) SubmitMultipart(ctx context.Context, payload []byte, key string
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	request.Header.Set("Authorization", "Bearer "+c.key)
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("Idempotency-Key", key)
-	return c.do(request, 202, c.http)
+	return c.submit(request, key)
 }

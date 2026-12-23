@@ -18,15 +18,16 @@ import (
 )
 
 type Error struct {
-	Code             string        `json:"code"`
-	Message          string        `json:"message"`
-	RequestID        *string       `json:"request_id"`
-	Exit             int           `json:"-"`
-	HTTPStatus       int           `json:"-"`
-	RetryAfter       time.Duration `json:"-"`
-	JobID            string        `json:"job_id,omitempty"`
-	SubmissionKey    string        `json:"submission_key,omitempty"`
-	CredentialSource string        `json:"credential_source,omitempty"`
+	Code              string        `json:"code"`
+	Message           string        `json:"message"`
+	RequestID         *string       `json:"request_id"`
+	Exit              int           `json:"-"`
+	HTTPStatus        int           `json:"-"`
+	RetryAfter        time.Duration `json:"-"`
+	RetryAfterSeconds int64         `json:"retry_after_seconds,omitempty"`
+	JobID             string        `json:"job_id,omitempty"`
+	SubmissionKey     string        `json:"submission_key,omitempty"`
+	CredentialSource  string        `json:"credential_source,omitempty"`
 }
 
 func Local(code, message string, exit int) *Error {
@@ -107,16 +108,8 @@ func (c *Client) RequestContext(ctx context.Context, method, path string, query 
 	}
 	return c.request(ctx, method, path, query, nil, expected)
 }
-func (c *Client) CreateQuote(ctx context.Context, toolID, version string) (json.RawMessage, *Error) {
-	payload := map[string]string{"tool_id": toolID}
-	if version != "" {
-		payload["tool_version"] = version
-	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return nil, Local("CLI_USAGE_ERROR", "Cannot encode quote request", 2)
-	}
-	return c.request(ctx, http.MethodPost, "/v1/quotes", nil, body, 201)
+func (c *Client) ValidateJob(ctx context.Context, payload []byte) (json.RawMessage, *Error) {
+	return c.request(ctx, http.MethodPost, "/v1/jobs/validate", nil, payload, http.StatusOK)
 }
 func (c *Client) request(ctx context.Context, method, path string, query url.Values, payload []byte, expectedStatus int) (json.RawMessage, *Error) {
 	req, e := c.jsonRequest(ctx, method, path, query, payload, c.key)
@@ -143,6 +136,7 @@ func (c *Client) jsonRequest(ctx context.Context, method, path string, query url
 	return req, nil
 }
 func (c *Client) do(req *http.Request, expectedStatus int, client *http.Client) (json.RawMessage, *Error) {
+	req.Header.Set("X-Matvenus-Client", "cli")
 	resp, e := send(req, client)
 	if e != nil {
 		return nil, e
@@ -153,7 +147,7 @@ func send(req *http.Request, client *http.Client) (*http.Response, *Error) {
 	resp, err := client.Do(req)
 	if err != nil {
 		message := "Request failed: check network, TLS and API address"
-		if req.Method != http.MethodGet {
+		if req.Method != http.MethodGet && req.URL.Path != "/v1/jobs/validate" {
 			message = "Request failed; remote write outcome may be unknown. Check the existing resource before retrying."
 		}
 		return nil, Local("CLI_NETWORK_ERROR", message, 8)
@@ -235,6 +229,10 @@ func decodeResponse(req *http.Request, resp *http.Response, expectedStatus int, 
 	remote.JobID = "" // Never accept an unsolicited job attribution from an error.
 	remote.HTTPStatus = resp.StatusCode
 	remote.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+	remote.RetryAfterSeconds = 0
+	if remote.Code == "REQUEST_IN_PROGRESS" {
+		remote.RetryAfterSeconds = int64(remote.RetryAfter / time.Second)
+	}
 	remote.RedactSecrets(strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "))
 	return nil, &remote
 }
@@ -252,17 +250,18 @@ func parseRetryAfter(value string, now time.Time) time.Duration {
 	return 0
 }
 
-// SubmitJSON sends one request with an already persisted stable submission key.
 func (c *Client) SubmitJSON(ctx context.Context, payload []byte, key string) (json.RawMessage, *Error) {
-	u := *c.base
-	u.Path = "/v1/jobs"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
-	if err != nil {
-		return nil, Local("CLI_PROTOCOL_ERROR", "Cannot construct submission", 8)
+	req, e := c.jsonRequest(ctx, http.MethodPost, "/v1/jobs", nil, payload, c.key)
+	if e != nil {
+		return nil, e
 	}
-	req.Header.Set("Authorization", "Bearer "+c.key)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Idempotency-Key", key)
-	return c.do(req, 202, c.http)
+	return c.submit(req, key)
+}
+
+func (c *Client) submit(req *http.Request, key string) (json.RawMessage, *Error) {
+	req.GetBody = nil
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	return c.do(req, http.StatusAccepted, c.http)
 }

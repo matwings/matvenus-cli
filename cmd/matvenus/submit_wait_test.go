@@ -19,7 +19,7 @@ func TestContractSubmitWaitKeepsIdentity(t *testing.T) {
 		name, status string
 		exit         int
 	}{
-		{"success", "SUCCEEDED", 0}, {"failed", "FAILED", 10}, {"stopped", "STOPPED", 10}, {"cancelled", "CANCELLED", 10}, {"timeout", "QUEUED", 9}, {"interrupt", "RUNNING", 130},
+		{"success", "SUCCEEDED", 0}, {"unkeyed", "SUCCEEDED", 0}, {"failed", "FAILED", 10}, {"stopped", "STOPPED", 10}, {"cancelled", "CANCELLED", 10}, {"timeout", "QUEUED", 9}, {"interrupt", "RUNNING", 130},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -58,7 +58,11 @@ func TestContractSubmitWaitKeepsIdentity(t *testing.T) {
 				timeout = "1s"
 			}
 			var out, diag bytes.Buffer
-			code := runInput(ctx, []string{"--json", "--api-url", server.URL, "--allow-local-http", "jobs", "submit", "--input", "-", "--submission-key", "wait-key", "--wait", "--timeout", timeout}, strings.NewReader(`{"tool_id":"x","parameters":{}}`), &out, &diag)
+			args := []string{"--json", "--api-url", server.URL, "--allow-local-http", "jobs", "submit", "--input", "-", "--wait", "--timeout", timeout}
+			if tc.name != "unkeyed" {
+				args = append(args, "--submission-key", "wait-key")
+			}
+			code := runInput(ctx, args, strings.NewReader(`{"tool_id":"x","parameters":{}}`), &out, &diag)
 			if code != tc.exit || diag.Len() != 0 {
 				t.Fatal(code, out.String(), diag.String())
 			}
@@ -74,7 +78,11 @@ func TestContractSubmitWaitKeepsIdentity(t *testing.T) {
 					t.Fatal("wait error replaced", out.String())
 				}
 			} else {
-				if string(result["submission_key"]) != `"wait-key"` || string(result["large"]) != "9007199254740993" || string(result["final_amount"]) != `"0.15"` || string(result["stop_reason"]) != `"retained"` {
+				expectedKey := `"wait-key"`
+				if tc.name == "unkeyed" {
+					expectedKey = ""
+				}
+				if string(result["submission_key"]) != expectedKey || string(result["large"]) != "9007199254740993" || string(result["final_amount"]) != `"0.15"` || string(result["stop_reason"]) != `"retained"` {
 					t.Fatal(out.String())
 				}
 			}

@@ -9,16 +9,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
+	"sync/atomic"
 	"testing"
 
 	"github.com/matwings/matvenus-cli/internal/submissions"
 )
 
 func TestMultipartSubmissionStreamsSnapshot(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows submission publication unavailable")
-	}
 	path := filepath.Join(t.TempDir(), "protein α.fasta")
 	original := bytes.Repeat([]byte("ACD\n"), 25000)
 	if err := os.WriteFile(path, original, 0600); err != nil {
@@ -32,8 +29,17 @@ func TestMultipartSubmissionStreamsSnapshot(t *testing.T) {
 	if err := os.WriteFile(path, []byte("replaced"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" || r.URL.Path != "/v1/jobs" || r.Header.Get("Idempotency-Key") != "stable" || r.Header.Get("Authorization") != "Bearer secret" || r.ContentLength <= int64(2*len(original)) {
+		if calls.Add(1) == 1 {
+			if r.Header.Values("Idempotency-Key") != nil {
+				t.Error("unexpected default key")
+			}
+		} else if r.Header.Get("Idempotency-Key") != "stable" {
+			t.Error("missing explicit key")
+		}
+		if r.Method != "POST" || r.URL.Path != "/v1/jobs" || r.Header.Get("X-Matvenus-Client") != "cli" ||
+			r.Header.Get("Authorization") != "Bearer secret" || r.ContentLength <= int64(2*len(original)) {
 			t.Error("invalid request metadata")
 		}
 		reader, err := r.MultipartReader()
@@ -73,7 +79,12 @@ func TestMultipartSubmissionStreamsSnapshot(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer client.Close()
-	if _, e := client.SubmitMultipart(context.Background(), []byte(`{"parameters":{}}`), "stable", files); e != nil {
-		t.Fatal(e)
+	for _, key := range []string{"", "stable"} {
+		if _, e := client.SubmitMultipart(context.Background(), []byte(`{"parameters":{}}`), key, files); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatal("unexpected submission count")
 	}
 }

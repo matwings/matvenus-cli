@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func TestAttachmentSnapshotAndContentIdentity(t *testing.T) {
+func TestAttachmentSnapshotIsFreshForEachSubmission(t *testing.T) {
 	temp := t.TempDir()
 	t.Setenv("TMPDIR", temp)
 	t.Setenv("TMP", temp)
@@ -24,8 +24,6 @@ func TestAttachmentSnapshotAndContentIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer CloseAttachments(files)
-	payload := []byte(`{"parameters":{"sequence":{"upload":"sequence"}}}`)
-	original := InputFingerprint(payload, files)
 	if err := os.WriteFile(source, []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -37,25 +35,14 @@ func TestAttachmentSnapshotAndContentIdentity(t *testing.T) {
 	if err != nil || len(entries) != 0 {
 		t.Fatal("named private snapshot leaked", entries, err)
 	}
-	renamed := filepath.Join(t.TempDir(), "renamed.fasta")
-	if err := os.WriteFile(renamed, data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	again, err := SnapshotAttachments(context.Background(), map[string]string{"sequence": renamed})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer CloseAttachments(again)
-	if InputFingerprint(payload, again) != original {
-		t.Fatal("path changed content identity")
-	}
 	changed, err := SnapshotAttachments(context.Background(), map[string]string{"sequence": source})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer CloseAttachments(changed)
-	if InputFingerprint(payload, changed) == original {
-		t.Fatal("changed content retained identity")
+	data, err = io.ReadAll(io.NewSectionReader(changed[0].File, 0, changed[0].Size))
+	if err != nil || string(data) != "changed" {
+		t.Fatal("reused original snapshot", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

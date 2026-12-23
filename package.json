@@ -1,6 +1,6 @@
 {
   "name": "@matwings/matvenus-cli",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Official command-line client for the MatwingsVenus Open Platform",
   "license": "MIT",
   "repository": {
@@ -13,6 +13,7 @@
   "files": [
     "bin/matvenus.js",
     "binaries",
+    "skills/matvenus/SKILL.md",
     "THIRD_PARTY_NOTICES.txt"
   ],
   "scripts": {

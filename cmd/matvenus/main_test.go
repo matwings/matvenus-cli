@@ -150,7 +150,7 @@ func TestContractExplicitCA(t *testing.T) {
 
 func TestContractToolDiscovery(t *testing.T) {
 	t.Setenv("MATVENUS_API_KEY", "tool-reader")
-	contract := `{"tool_id":"fold","version":"v&1","parameter_schema":{"type":"object"},"result_schema":{"type":"object"},"limits":{"max_input_bytes":9007199254740993}}`
+	contract := `{"tool_id":"fold","parameter_schema":{"type":"object"},"result_schema":{"type":"object"},"limits":{"max_input_bytes":9007199254740993}}`
 	tool := `{"contract":` + contract + `,"price":{"rate":"0.0100"}}`
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -170,8 +170,8 @@ func TestContractToolDiscovery(t *testing.T) {
 			}
 			return
 		}
-		if r.URL.Path != "/v1/tools/fold" || r.URL.Query().Get("version") != "v&1" {
-			t.Error("wrong tool/version")
+		if r.URL.Path != "/v1/tools/fold" || r.URL.RawQuery != "" {
+			t.Error("unexpected tool query")
 		}
 		fmt.Fprint(w, tool)
 	}))
@@ -182,8 +182,8 @@ func TestContractToolDiscovery(t *testing.T) {
 	}{
 		{[]string{"tools", "list", "--limit", "1"}, `"next_offset":1`},
 		{[]string{"tools", "list", "--limit", "1", "--offset", "1"}, `"next_offset":null`},
-		{[]string{"tools", "show", "fold", "--tool-version", "v&1"}, `"rate":"0.0100"`},
-		{[]string{"tools", "schema", "fold", "--tool-version", "v&1"}, `"max_input_bytes":9007199254740993`},
+		{[]string{"tools", "show", "fold"}, `"rate":"0.0100"`},
+		{[]string{"tools", "schema", "fold"}, `"max_input_bytes":9007199254740993`},
 	}
 	for _, c := range cases {
 		var out, diag bytes.Buffer
@@ -320,7 +320,7 @@ func TestContractJobResultGoneAndCancelReceiptLoss(t *testing.T) {
 	}
 }
 
-func TestContractFileMetadataAndQuote(t *testing.T) {
+func TestContractFileMetadata(t *testing.T) {
 	t.Setenv("MATVENUS_API_KEY", "file-key")
 	id := "00000000-0000-4000-8000-000000000001"
 	calls := 0
@@ -331,16 +331,6 @@ func TestContractFileMetadataAndQuote(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/v1/quotes":
-			if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
-				t.Error("quote method/type")
-			}
-			var body map[string]string
-			if json.NewDecoder(r.Body).Decode(&body) != nil || body["tool_id"] != "fold" || body["tool_version"] != "v&1" || len(body) != 2 {
-				t.Error("quote payload", body)
-			}
-			w.WriteHeader(201)
-			fmt.Fprint(w, `{"id":"quote-id","price":{"rate":"0.000125"},"effective_max_amount":"500.00"}`)
 		case "/v1/files":
 			if r.URL.Query().Get("status") != "READY" || r.URL.Query().Get("limit") != "1" {
 				t.Error("file filters")
@@ -364,7 +354,6 @@ func TestContractFileMetadataAndQuote(t *testing.T) {
 		{[]string{"files", "list", "--status", "READY", "--limit", "1"}, `"size_bytes":9007199254740993`},
 		{[]string{"files", "show", id}, `"status":"READY"`},
 		{[]string{"files", "delete", id}, `"status":"DELETED"`},
-		{[]string{"quotes", "create", "fold", "--tool-version", "v&1"}, `"rate":"0.000125"`},
 	} {
 		var out, diag bytes.Buffer
 		code := run(append(c.args, "--json", "--api-url", server.URL, "--allow-local-http"), &out, &diag)
@@ -372,10 +361,10 @@ func TestContractFileMetadataAndQuote(t *testing.T) {
 			t.Fatalf("%v %d %s", c.args, code, out.String())
 		}
 	}
-	if calls != 4 {
+	if calls != 3 {
 		t.Fatal("unexpected retries", calls)
 	}
-	for _, args := range [][]string{{"files", "show", "../me"}, {"files", "delete", id, "--status", "READY"}, {"quotes", "create", "fold", "--limit", "1"}, {"quotes", "create", "fold", "--max-amount", "1000"}, {"quotes", "create", "../files"}} {
+	for _, args := range [][]string{{"files", "show", "../me"}, {"files", "delete", id, "--status", "READY"}, {"quotes", "create", "fold"}} {
 		var out, diag bytes.Buffer
 		if code := run(args, &out, &diag); code != 2 {
 			t.Fatalf("%v %d", args, code)
@@ -401,6 +390,7 @@ func TestContractPinnedFileDelete(t *testing.T) {
 		t.Fatalf("%d %s", code, out.String())
 	}
 }
+
 func TestLicenseAndNoticesOutput(t *testing.T) {
 	for _, args := range [][]string{{"license"}, {"--license"}} {
 		var out, diag bytes.Buffer

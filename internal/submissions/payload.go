@@ -13,17 +13,6 @@ import (
 // CanonicalJSON preserves numbers without float conversion and rejects duplicate
 // fields and invalid UTF-8/surrogates rather than silently changing scientific data.
 func CanonicalJSON(data []byte) ([]byte, error) {
-	return canonicalJSON(data, false)
-}
-
-// FingerprintJSON retains the historical max_amount:null normalization used by old
-// CLI submission journals, so an upgraded CLI can replay the same logical input and
-// key without an identity conflict. It is never sent as the wire payload.
-func FingerprintJSON(data []byte) ([]byte, error) {
-	return canonicalJSON(data, true)
-}
-
-func canonicalJSON(data []byte, legacyMaxAmount bool) ([]byte, error) {
 	if len(data) > 131072 || !utf8.Valid(data) || !json.Valid(data) {
 		return nil, errors.New("invalid JSON input")
 	}
@@ -69,17 +58,6 @@ func canonicalJSON(data []byte, legacyMaxAmount bool) ([]byte, error) {
 	}
 	if _, err = dec.Token(); err != io.EOF {
 		return nil, errors.New("extra JSON input")
-	}
-	// quote_id defaults to null for legacy wire compatibility. New wire requests omit
-	// max_amount; only the historical fingerprint normalization adds max_amount:null
-	// (matching old CLI journal fingerprints) and explicit values are preserved.
-	if _, ok := object["quote_id"]; !ok {
-		object["quote_id"] = nil
-	}
-	if legacyMaxAmount {
-		if _, ok := object["max_amount"]; !ok {
-			object["max_amount"] = nil
-		}
 	}
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)

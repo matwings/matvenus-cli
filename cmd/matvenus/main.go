@@ -42,6 +42,9 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 			_ = json.NewEncoder(stdout).Encode(map[string]any{"error": e})
 		} else {
 			fmt.Fprintln(stderr, e.Code+": "+e.Message)
+			if e.RetryAfterSeconds > 0 {
+				fmt.Fprintf(stderr, "Retry after %d seconds with the same submission key and input.\n", e.RetryAfterSeconds)
+			}
 			if e.JobID != "" {
 				fmt.Fprintln(stderr, "Job ID: "+e.JobID)
 			}
@@ -82,7 +85,7 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 				withKeyStdin = true
 			case "--allow-local-http":
 				localHTTP = true
-			case "--file", "--api-url", "--ca-file", "--offset", "--limit", "--api-key-id", "--tool-id", "--created-from", "--created-before", "--tool-version", "--status", "--timeout", "--output", "--file-id", "--credential-store", "--input", "--submission-key":
+			case "--file", "--api-url", "--ca-file", "--offset", "--limit", "--api-key-id", "--tool-id", "--created-from", "--created-before", "--status", "--timeout", "--output", "--file-id", "--credential-store", "--input", "--submission-key":
 				i++
 				if i >= len(args) || args[i] == "" {
 					return usage()
@@ -118,7 +121,7 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 					}
 					timeoutSet = true
 				default:
-					names := map[string]string{"--offset": "offset", "--limit": "limit", "--api-key-id": "api_key_id", "--tool-id": "tool_id", "--created-from": "created_from", "--created-before": "created_before", "--tool-version": "version", "--status": "status", "--file-id": "file_id"}
+					names := map[string]string{"--offset": "offset", "--limit": "limit", "--api-key-id": "api_key_id", "--tool-id": "tool_id", "--created-from": "created_from", "--created-before": "created_before", "--status": "status", "--file-id": "file_id"}
 					query.Set(names[a], v)
 				}
 			default:
@@ -131,7 +134,7 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	if len(positional) == 0 {
 		positional = []string{"version"}
 	}
-	if len(positional) != 1 && positional[0] != "tools" && positional[0] != "jobs" && positional[0] != "files" && positional[0] != "quotes" && positional[0] != "config" && positional[0] != "auth" {
+	if len(positional) != 1 && positional[0] != "tools" && positional[0] != "jobs" && positional[0] != "files" && positional[0] != "config" && positional[0] != "auth" {
 		return usage()
 	}
 	command := positional[0]
@@ -141,7 +144,7 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	if command != "login" && (withKeyStdin || credentialStore != "") {
 		return usage()
 	}
-	if command != "usage" && command != "tools" && command != "jobs" && command != "files" && command != "quotes" && len(query) > 0 {
+	if command != "usage" && command != "tools" && command != "jobs" && command != "files" && len(query) > 0 {
 		return usage()
 	}
 	if outputPath != "" && command != "files" && command != "jobs" {
@@ -179,11 +182,11 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		}
 		return 0
 	case "help", "--help", "-h":
-		commands := []string{"version", "whoami", "balance", "usage", "tools list", "tools show", "tools schema", "jobs submit", "jobs list", "jobs show", "jobs result", "jobs cancel", "jobs delete-result", "jobs wait", "jobs download", "files list", "files show", "files delete", "files upload", "files download", "quotes create", "config show", "config set api-url", "login", "logout", "auth status", "license", "notices"}
+		commands := []string{"version", "whoami", "balance", "usage", "tools list", "tools show", "tools schema", "jobs validate", "jobs submit", "jobs list", "jobs show", "jobs result", "jobs cancel", "jobs delete-result", "jobs wait", "jobs download", "files list", "files show", "files delete", "files upload", "files download", "config show", "config set api-url", "login", "logout", "auth status", "license", "notices"}
 		if jsonOutput {
 			_ = json.NewEncoder(stdout).Encode(map[string]any{"name": "matvenus", "version": version, "commands": commands})
 		} else {
-			fmt.Fprintln(stdout, "Usage: matvenus [--json] <version|whoami|balance|usage>\n\nAuthentication: MATVENUS_API_KEY overrides the current origin's saved Key.\nLogin: a terminal opens the browser and shows a confirmation code. Use --with-key-stdin for an existing Key; required with --json or non-interactive input.\nLogin uses system storage by default; --credential-store file is an explicit choice.\nAuth: auth status; logout clears this origin's active and pending Keys, preserving the installation ID.\nAPI origin: --api-url URL > MATVENUS_API_URL > saved config; HTTPS by default.\nConfig: config set api-url URL [--allow-local-http], config show.\nDevelopment: --allow-local-http permits loopback HTTP only.\nTLS: --ca-file PATH adds a trusted CA; standard proxy variables apply.\nUsage filters: --offset N --limit N (1-100), --api-key-id ID,\n  --tool-id ID, --created-from TIME, --created-before TIME.\nUsage totals describe the full filtered set. Tools: list [--offset N --limit N],\n  show ID [--tool-version VERSION], schema ID [--tool-version VERSION].\nLists fetch one page; tools next_offset may lead to an empty final page.\nJobs: submit --input PATH|- [--submission-key KEY] [--wait --timeout 5m] [--file PART=PATH ...];\n  list [--status STATUS --offset N --limit N], show/result/cancel/delete-result ID.\n  wait ID [--timeout 5m]; timeout/Ctrl+C never cancel the remote Job.\n  download ID --output PATH [--file-id FILE_UUID] [--timeout 5m].\nCancel reports the actual response, not a confirmed stop.\nFiles: list [--status STATUS --offset N --limit N], show/delete ID,\n  upload PATH [--timeout 5m], download ID --output PATH [--timeout 5m].\nTransfers verify size and SHA-256; downloads never overwrite existing files.\nQuotes: create TOOL_ID [--tool-version VERSION].\nLicense: license (MIT) and notices (third-party software notices).\nWindows native verification and installers remain in development.")
+			fmt.Fprintln(stdout, "Usage: matvenus [--json] <version|whoami|balance|usage>\n\nAuthentication: MATVENUS_API_KEY overrides the current origin's saved Key.\nLogin: a terminal opens the browser and shows a confirmation code. Use --with-key-stdin for an existing Key; required with --json or non-interactive input.\nLogin uses system storage by default; --credential-store file is an explicit choice.\nAuth: auth status; logout clears this origin's active and pending Keys, preserving the installation ID.\nAPI origin: --api-url URL > MATVENUS_API_URL > saved config; HTTPS by default.\nConfig: config set api-url URL [--allow-local-http], config show.\nDevelopment: --allow-local-http permits loopback HTTP only.\nTLS: --ca-file PATH adds a trusted CA; standard proxy variables apply.\nUsage filters: --offset N --limit N (1-100), --api-key-id ID,\n  --tool-id ID, --created-from TIME, --created-before TIME.\nUsage totals describe the full filtered set. Tools: list [--offset N --limit N],\n  show ID, schema ID.\nLists fetch one page; tools next_offset may lead to an empty final page.\nJobs: validate --input PATH|- (JSON only, use upload placeholders for local files).\n  submit --input PATH|- [--submission-key KEY] [--wait --timeout 5m] [--file PART=PATH ...];\n  Each submission can create a billable Job. To retry safely, supply the same key and input.\n  If a response is lost without a key, check jobs list before submitting again.\n  list [--status STATUS --offset N --limit N], show/result/cancel/delete-result ID.\n  wait ID [--timeout 5m]; timeout/Ctrl+C never cancel the remote Job.\n  download ID --output PATH [--file-id FILE_UUID] [--timeout 5m].\nCancel reports the actual response, not a confirmed stop.\nFiles: list [--status STATUS --offset N --limit N], show/delete ID,\n  upload PATH [--timeout 5m], download ID --output PATH [--timeout 5m].\nTransfers verify size and SHA-256; downloads never overwrite existing files.\nLicense: license (MIT) and notices (third-party software notices).")
 		}
 		return 0
 	}
@@ -329,25 +332,13 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		}
 		ok = true
 	}
-	if command == "quotes" {
-		if len(positional) != 3 || positional[1] != "create" || !regexp.MustCompile(`^[a-z][a-z0-9_-]{0,99}$`).MatchString(positional[2]) {
-			return usage()
-		}
-		for k := range query {
-			if k != "version" {
-				return usage()
-			}
-		}
-		method = http.MethodPost
-		ok = true
-	}
 	if command == "jobs" {
 		if len(positional) < 2 {
 			return usage()
 		}
 		jobAction = positional[1]
 		switch jobAction {
-		case "submit":
+		case "validate", "submit":
 			if len(positional) != 2 || inputPath == "" || len(query) > 0 {
 				return usage()
 			}
@@ -416,17 +407,18 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 				return usage()
 			}
 			path = "/v1/tools/" + positional[2]
-			for k := range query {
-				if k != "version" {
-					return usage()
-				}
+			if len(query) != 0 {
+				return usage()
 			}
 		default:
 			return usage()
 		}
 		ok = true
 	}
-	if jobAction != "submit" && (inputPath != "" || submissionKey != "" || submitWait || len(attachments) > 0) {
+	if jobAction != "submit" && (submissionKey != "" || submitWait || len(attachments) > 0) {
+		return usage()
+	}
+	if inputPath != "" && jobAction != "submit" && jobAction != "validate" {
 		return usage()
 	}
 	if (fileAction == "download" || jobAction == "download") != (outputPath != "") {
@@ -435,7 +427,7 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	if timeoutSet && jobAction != "wait" && fileAction != "upload" && fileAction != "download" && jobAction != "download" && !(jobAction == "submit" && submitWait) {
 		return usage()
 	}
-	if command == "usage" && (query.Has("version") || query.Has("status") || query.Has("file_id")) {
+	if command == "usage" && (query.Has("status") || query.Has("file_id")) {
 		return usage()
 	}
 	if !ok {
@@ -467,14 +459,23 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	}
 	defer client.Close()
 	var body json.RawMessage
+	var submittedID string
 	exitCode := 0
 	if jobAction == "wait" {
 		waitCtx, cancel := context.WithTimeout(ctx, waitTimeout)
 		defer cancel()
 		body, e, exitCode = waitJob(waitCtx, client, positional[2], 2*time.Second)
 	} else {
-		if jobAction == "submit" {
-			body, e = submitJob(ctx, client, origin, key, caFile, inputPath, submissionKey, localHTTP, stdin, attachments)
+		if jobAction == "validate" || jobAction == "submit" {
+			payload, readErr := readJobInput(ctx, inputPath, stdin)
+			if readErr != nil {
+				return fail(readErr)
+			}
+			if jobAction == "validate" {
+				body, e = client.ValidateJob(ctx, payload)
+			} else {
+				body, submittedID, e = submitJob(ctx, client, payload, submissionKey, attachments)
+			}
 		} else if fileAction == "upload" || fileAction == "download" || jobAction == "download" {
 			transferCtx, cancel := context.WithTimeout(ctx, waitTimeout)
 			if fileAction == "upload" {
@@ -485,27 +486,19 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 				body, e = client.Download(transferCtx, positional[2], outputPath)
 			}
 			cancel()
-		} else if command == "quotes" {
-			body, e = client.CreateQuote(ctx, positional[2], query.Get("version"))
 		} else {
 			body, e = client.RequestContext(ctx, method, path, query)
 		}
 		if ctx.Err() == context.Canceled {
 			message := "Local request interrupted"
-			if method != http.MethodGet {
-				message += "; remote write outcome may be unknown"
+			if jobAction == "submit" {
+				message += ". Check matvenus jobs list before submitting again."
+			} else if method != http.MethodGet && jobAction != "validate" {
+				message += ". The outcome of the remote write may be unknown."
 			}
 			if e == nil {
 				e = api.Local("CLI_INTERRUPTED", message, 130)
-				if jobAction == "submit" {
-					var receipt struct {
-						ID  string `json:"id"`
-						Key string `json:"submission_key"`
-					}
-					if json.Unmarshal(body, &receipt) == nil {
-						e.JobID, e.SubmissionKey = receipt.ID, receipt.Key
-					}
-				}
+				e.JobID, e.SubmissionKey = submittedID, submissionKey
 			} else {
 				e.Code = "CLI_INTERRUPTED"
 				e.Message = message
@@ -519,13 +512,19 @@ func runInput(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	if jobAction == "submit" && submitWait {
 		waitCtx, cancel := context.WithTimeout(ctx, waitTimeout)
 		defer cancel()
-		body, e, exitCode = waitSubmittedJob(waitCtx, client, body, 2*time.Second)
+		body, e, exitCode = waitJob(waitCtx, client, submittedID, 2*time.Second)
 		if e != nil {
+			e.SubmissionKey = submissionKey
 			return fail(e)
 		}
 	}
 
-	if toolAction == "list" || jobAction == "list" || fileAction == "list" {
+	if jobAction == "submit" && submissionKey != "" {
+		var result map[string]json.RawMessage
+		_ = json.Unmarshal(body, &result)
+		result["submission_key"], _ = json.Marshal(submissionKey)
+		body, _ = json.Marshal(result)
+	} else if toolAction == "list" || jobAction == "list" || fileAction == "list" {
 		var items []json.RawMessage
 		if json.Unmarshal(body, &items) != nil || items == nil {
 			return fail(api.Local("CLI_PROTOCOL_ERROR", "Expected a list array", 8))

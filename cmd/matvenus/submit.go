@@ -3,19 +3,16 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
-	"net/http"
 	"os"
 	"regexp"
 	"strings"
 
 	"github.com/matwings/matvenus-cli/internal/api"
-	"github.com/matwings/matvenus-cli/internal/settings"
 	"github.com/matwings/matvenus-cli/internal/submissions"
 )
 
-func submitJob(ctx context.Context, client *api.Client, origin, key, caFile, inputPath, submissionKey string, localHTTP bool, stdin io.Reader, attachments map[string]string) (json.RawMessage, *api.Error) {
+func readJobInput(ctx context.Context, inputPath string, stdin io.Reader) ([]byte, *api.Error) {
 	input := stdin
 	if inputPath != "-" {
 		info, err := os.Lstat(inputPath)
@@ -49,67 +46,42 @@ func submitJob(ctx context.Context, client *api.Client, origin, key, caFile, inp
 	if err != nil {
 		return nil, api.Local("CLI_USAGE_ERROR", "Invalid, duplicate-field, non-UTF-8 or oversized Job JSON", 2)
 	}
-	if submissionKey == "" {
-		submissionKey, err = submissions.NewKey()
-		if err != nil {
-			return nil, api.Local("CLI_STATE_ERROR", "Cannot generate submission key", 8)
-		}
-	}
-	if len(submissionKey) > 255 || strings.TrimSpace(submissionKey) == "" || strings.IndexFunc(submissionKey, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
-		return nil, api.Local("CLI_USAGE_ERROR", "Submission key must be 1-255 visible ASCII characters", 2)
-	}
-	annotate := func(e *api.Error) *api.Error { e.SubmissionKey = submissionKey; return e }
-	account, e := verifyKey(ctx, origin, key, caFile, localHTTP)
-	if e != nil {
-		return nil, annotate(e)
-	}
-	dir, e := settings.Directory()
-	if e != nil {
-		return nil, annotate(e)
+	return payload, nil
+}
+
+func submitJob(ctx context.Context, client *api.Client, payload []byte, submissionKey string, attachments map[string]string) (json.RawMessage, string, *api.Error) {
+	if len(submissionKey) > 255 || strings.TrimSpace(submissionKey) != submissionKey ||
+		strings.IndexFunc(submissionKey, func(r rune) bool { return r < 32 || r > 126 }) >= 0 {
+		return nil, "", api.Local("CLI_USAGE_ERROR", "Use 1-255 printable ASCII characters without leading or trailing spaces", 2)
 	}
 	files, err := submissions.SnapshotAttachments(ctx, attachments)
 	if err != nil {
-		return nil, annotate(api.Local("CLI_FILE_ERROR", "Cannot snapshot attachments; no Job request sent", 8))
+		return nil, "", api.Local("CLI_FILE_ERROR", "Cannot snapshot attachments. No Job request sent.", 8)
 	}
 	defer submissions.CloseAttachments(files)
-	fingerprintPayload, err := submissions.FingerprintJSON(raw)
-	if err != nil {
-		return nil, annotate(api.Local("CLI_USAGE_ERROR", "Invalid, duplicate-field, non-UTF-8 or oversized Job JSON", 2))
-	}
-	intent := submissions.Intent{Version: 1, Origin: origin, AccountID: account.ID, Operation: "jobs.submit", Key: submissionKey, Fingerprint: submissions.InputFingerprint(fingerprintPayload, files)}
-	prior, err := submissions.Prepare(dir, intent)
-	if err != nil {
-		if errors.Is(err, submissions.ErrConflict) {
-			return nil, annotate(api.Local("CLI_SUBMISSION_CONFLICT", "Submission key is already bound to a different account or input", 6))
-		}
-		return nil, annotate(api.Local("CLI_STATE_ERROR", "Cannot persist submission identity; no Job request sent", 8))
-	}
-	uuid := regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	var response json.RawMessage
-	if prior != "" {
-		if !uuid.MatchString(prior) {
-			return nil, annotate(api.Local("CLI_STATE_ERROR", "Invalid saved Job receipt", 8))
-		}
-		response, e = client.RequestContext(ctx, http.MethodGet, "/v1/jobs/"+prior, nil)
-	} else if len(files) > 0 {
+	var e *api.Error
+	if len(files) > 0 {
 		response, e = client.SubmitMultipart(ctx, payload, submissionKey, files)
 	} else {
 		response, e = client.SubmitJSON(ctx, payload, submissionKey)
 	}
+	var job struct {
+		ID string `json:"id"`
+	}
+	if e == nil {
+		if json.Unmarshal(response, &job) != nil || !regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`).MatchString(job.ID) {
+			e = api.Local("CLI_PROTOCOL_ERROR", "Invalid Job receipt.", 8)
+		}
+	}
 	if e != nil {
-		return nil, annotate(e)
+		e.SubmissionKey = submissionKey
+		if e.Code == "CLI_NETWORK_ERROR" {
+			e.Message = "Could not confirm submission. Check matvenus jobs list before submitting again."
+		} else if e.Exit == 8 || e.HTTPStatus >= 500 {
+			e.Message += " Check matvenus jobs list before submitting again."
+		}
+		return nil, "", e
 	}
-	var result map[string]json.RawMessage
-	var jobID string
-	if json.Unmarshal(response, &result) != nil || json.Unmarshal(result["id"], &jobID) != nil || !uuid.MatchString(jobID) || (prior != "" && jobID != prior) {
-		return nil, annotate(api.Local("CLI_PROTOCOL_ERROR", "Invalid Job receipt; reuse this submission key to recover", 8))
-	}
-	if err = submissions.Record(dir, intent, jobID); err != nil {
-		e = annotate(api.Local("CLI_STATE_ERROR", "Job accepted but receipt persistence failed; reuse this submission key", 8))
-		e.JobID = jobID
-		return nil, e
-	}
-	result["submission_key"], _ = json.Marshal(submissionKey)
-	body, _ := json.Marshal(result)
-	return body, nil
+	return response, job.ID, nil
 }

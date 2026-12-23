@@ -21,7 +21,7 @@ test('all five executables and public notices are present', () => {
     assert.ok(info.isFile() && info.size > 0);
     if (process.platform !== 'win32') assert.ok(info.mode & 0o100);
   }
-  for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.txt', 'README.md']) {
+  for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.txt', 'README.md', 'skills/matvenus/SKILL.md']) {
     assert.ok(fs.statSync(path.join(root, name)).isFile());
   }
 });
@@ -36,7 +36,16 @@ test('version matches the package and the requested release', () => {
 
 test('help, JSON, argument boundaries and failure exit codes survive the launcher', () => {
   assert.match(run('--help').stdout, /Usage: matvenus/);
-  assert.ok(JSON.parse(run('--json', '--help').stdout).commands.includes('jobs list'));
+  const { commands } = JSON.parse(run('--json', '--help').stdout);
+  for (const command of ['jobs list', 'jobs validate', 'jobs submit', 'license', 'notices']) {
+    assert.ok(commands.includes(command), command);
+  }
+  assert.ok(!commands.includes('quotes create'));
+  for (const args of [['quotes', 'create', 'example'], ['tools', 'show', 'example', '--tool-version', 'v1']]) {
+    const removed = run('--json', ...args);
+    assert.equal(removed.status, 2);
+    assert.equal(JSON.parse(removed.stdout).error.code, 'CLI_USAGE_ERROR');
+  }
   const invalid = run('--json', 'jobs list');
   assert.equal(invalid.status, 2);
   assert.equal(JSON.parse(invalid.stdout).error.code, 'CLI_USAGE_ERROR');

@@ -28,25 +28,23 @@ func TestNativeWindowsSubmissionReplay(t *testing.T) {
 	var posts, gets atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/v1/me" {
-			fmt.Fprint(w, `{"id":"abcdef00-0000-4000-8000-000000000001","api_key_id":"abcdef00-0000-4000-8000-000000000002","status":"ACTIVE","auth_kind":"key"}`)
-			return
-		}
 		if r.Method == http.MethodPost {
 			if r.Header.Get("Idempotency-Key") != "native-stable-key" {
 				t.Error("Retry identity changed")
 			}
-			files, _ := filepath.Glob(filepath.Join(appdata, "matvenus", "submissions", "*.intent.json"))
-			if len(files) != 1 {
-				t.Error("No complete intent before POST")
+			if _, err := os.Stat(filepath.Join(appdata, "matvenus", "submissions")); !os.IsNotExist(err) {
+				t.Error("unexpected local state")
 			}
-			for _, path := range files {
-				data, _ := os.ReadFile(path)
-				if strings.Contains(string(data), "private-input") || strings.Contains(string(data), "environment-key") {
-					t.Error("Sensitive input persisted")
-				}
+			body, err := io.ReadAll(r.Body)
+			if err != nil || r.Header.Get("X-Matvenus-Client") != "cli" {
+				t.Error("invalid request")
 			}
-			io.Copy(io.Discard, r.Body)
+			if strings.Contains(string(body), "different") {
+				posts.Add(1)
+				w.WriteHeader(409)
+				fmt.Fprint(w, `{"code":"IDEMPOTENCY_CONFLICT","message":"Changed input","request_id":"trace"}`)
+				return
+			}
 			if posts.Add(1) == 1 {
 				conn, _, err := w.(http.Hijacker).Hijack()
 				if err != nil {
@@ -102,11 +100,7 @@ func TestNativeWindowsSubmissionReplay(t *testing.T) {
 	if data := call(input, 0); data["id"] != jobID || posts.Load() != 2 {
 		t.Fatal("Restart failed to replay original identity")
 	}
-	if data := call(input, 0); data["id"] != jobID || posts.Load() != 2 || gets.Load() != 1 {
-		t.Fatal("Saved receipt caused a new POST")
-	}
-	call(`{"tool_id":"fixture","parameters":{"sequence":"different"}}`, 6)
-	if posts.Load() != 2 {
-		t.Fatal("Conflicting input reached server")
+	if data := call(`{"tool_id":"fixture","parameters":{"sequence":"different"}}`, 6); data["error"].(map[string]any)["code"] != "IDEMPOTENCY_CONFLICT" || posts.Load() != 3 || gets.Load() != 0 {
+		t.Fatal("Conflicting input must be checked by the server")
 	}
 }

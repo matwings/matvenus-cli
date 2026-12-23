@@ -2,9 +2,6 @@ package submissions
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -13,13 +10,11 @@ import (
 	"strings"
 )
 
-// Attachment owns an unlinked, private snapshot. Upload and fingerprint consume
-// the same bytes even if the user edits or replaces the original path afterward.
+// Attachment owns an unlinked snapshot for one submission.
 type Attachment struct {
 	Name     string
 	Filename string
 	Size     int64
-	SHA256   string
 	File     *os.File
 }
 
@@ -90,40 +85,15 @@ func snapshot(ctx context.Context, name, path string) (Attachment, error) {
 			target.Close()
 		}
 	}()
-	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(target, hash), checkedReader{ctx, io.NewSectionReader(source, 0, opened.Size())})
+	n, err := io.Copy(target, checkedReader{ctx, io.NewSectionReader(source, 0, opened.Size())})
 	if err != nil {
 		return result, err
 	}
-	after, err := source.Stat()
-	if err != nil || n != opened.Size() || after.Size() != opened.Size() || !after.ModTime().Equal(opened.ModTime()) {
+	after, err := os.Lstat(path)
+	if err != nil || !os.SameFile(opened, after) || n != opened.Size() || after.Size() != opened.Size() || !after.ModTime().Equal(opened.ModTime()) {
 		return result, invalid
 	}
-	result = Attachment{Name: name, Filename: filepath.Base(path), Size: n, SHA256: hex.EncodeToString(hash.Sum(nil)), File: target}
+	result = Attachment{Name: name, Filename: filepath.Base(path), Size: n, File: target}
 	success = true
 	return result, nil
-}
-
-// InputFingerprint excludes local paths and filenames; attachment content and
-// part names are bound alongside JSON. JSON-only identities remain compatible.
-func InputFingerprint(payload []byte, files []Attachment) string {
-	data := payload
-	if len(files) > 0 {
-		type content struct {
-			Name   string `json:"name"`
-			Size   int64  `json:"size_bytes"`
-			SHA256 string `json:"sha256"`
-		}
-		values := make([]content, 0, len(files))
-		for _, f := range files {
-			values = append(values, content{f.Name, f.Size, f.SHA256})
-		}
-		sort.Slice(values, func(i, j int) bool { return values[i].Name < values[j].Name })
-		data, _ = json.Marshal(struct {
-			Payload     json.RawMessage `json:"payload"`
-			Attachments []content       `json:"attachments"`
-		}{payload, values})
-	}
-	hash := sha256.Sum256(data)
-	return hex.EncodeToString(hash[:])
 }
