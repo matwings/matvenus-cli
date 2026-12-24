@@ -9,23 +9,23 @@ Use `matvenus` to browse the MatwingsVenus Open Platform tool catalog, check pri
 
 Open this repository in an assistant that can run local commands, or attach [SKILL.md](https://github.com/matwings/matvenus-cli/blob/main/skills/matvenus/SKILL.md). Send this message:
 
-> Use the matvenus skill to install MatVenus CLI 1.0.1-rc.1 from npm, configure https://platform-test.matvenus.com, guide me through browser sign-in and list five available tools.
+> Use the matvenus skill to install the latest stable MatVenus CLI from npm, configure https://platform-test.matvenus.com, guide me through browser sign-in and list five available tools.
 
-> 请用 matvenus Skill 从 npm 安装 MatVenus CLI 1.0.1-rc.1 测试版，配置 https://platform-test.matvenus.com，引导我在浏览器登录，再列出 5 个可用工具。
+> 请用 matvenus Skill 从 npm 安装最新版 MatVenus CLI，配置 https://platform-test.matvenus.com，引导我在浏览器登录，再列出 5 个可用工具。
 
 Complete the browser confirmation yourself. Keep the confirmation code and API keys out of chat. Install the Skill with `npx skills add matwings/matvenus-cli --skill matvenus` or use the copy in `skills/matvenus/SKILL.md`.
 
-## Install the npm preview
+## Install with npm
 
-With Node.js 18 or newer and npm, install the preview explicitly. The default npm version 1.0.0 still uses the old quote workflow.
+Use Node.js 18 or newer. The same command installs or upgrades the CLI on macOS, Windows and Linux.
 
 ```sh
-npm install -g @matwings/matvenus-cli@1.0.1-rc.1
+npm install -g @matwings/matvenus-cli
 matvenus --version
 matvenus --json --help
 ```
 
-Expect version `1.0.1-rc.1`. Check that the command list includes `jobs validate` and omits `quotes create` before using the current job API.
+Expect version `1.0.1` or later. Check that the command list includes `jobs validate` and omits `quotes create` before using the current job API.
 
 The package includes native Go executables for macOS and Linux (x64 and arm64) and Windows (x64).
 

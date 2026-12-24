@@ -14,8 +14,8 @@ description: 安装、配置和使用 MatVenus CLI，支持 macOS、Windows 和 
 
 ## 2. 安装与登录
 
-1. 需要操作 CLI 时，先运行 `matvenus --json --version` 和 `matvenus --json --help`。当前测试版为 1.0.1-rc.1。检查 `commands` 是否包含 `jobs validate` 且没有 `quotes create`。旧包不兼容新的任务接口。
-2. 需要安装时检查 `node -v` 和 `npm -v`，使用 Node.js 18 或更高版本。支持 macOS 和 Linux 的 x64、arm64，以及 Windows x64。执行 `npm install -g @matwings/matvenus-cli@1.0.1-rc.1`。Windows PowerShell 限制脚本时改用 npm.cmd。已安装兼容版本时直接复用，除非用户指定切换版本。
+1. 需要操作 CLI 时，先运行 `matvenus --json --version` 和 `matvenus --json --help`。使用 1.0.1 或更新的正式版。检查 `commands` 是否包含 `jobs validate` 且没有 `quotes create`。旧包不兼容新的任务接口。
+2. 需要安装时检查 `node -v` 和 `npm -v`，使用 Node.js 18 或更高版本。支持 macOS 和 Linux 的 x64、arm64，以及 Windows x64。执行 `npm install -g @matwings/matvenus-cli`。Windows PowerShell 限制脚本时改用 npm.cmd。已安装兼容的正式版时直接复用。用户要求安装或升级时，使用上述命令获取 npm 默认正式版。
 3. 安装后复查命令。若仍是旧版，macOS 或 Linux 用 `type -a matvenus`，Windows 用 `where.exe matvenus`。核对 `npm prefix -g` 下的 bin/matvenus 或 matvenus.cmd，优先使用已验证的完整路径。不要删除旧安装或自行提权。
 4. 运行 `matvenus --json config show`。首次配置测试站时执行 `matvenus --json config set api-url https://platform-test.matvenus.com`，再检查生效地址。保留用户已有站点，除非明确要求切换。地址仅含 HTTPS 域名，不加 /api 或 /v1。环境变量 MATVENUS_API_URL 优先于保存的配置，切换站点前核对凭据归属。
 5. 只要求安装时，验证完版本和命令后结束。需要账号访问时，用 `matvenus --json auth status` 检查登录状态。需要登录时，让用户在自己的终端执行 `matvenus login` 并在浏览器确认。不要索取或展示密码、确认码、登录链接或 API Key。登录后按用户要求验证访问权限。
