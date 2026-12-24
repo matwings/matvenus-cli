@@ -1,6 +1,6 @@
 {
   "name": "@matwings/matvenus-cli",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Official command-line client for the MatwingsVenus Open Platform",
   "license": "MIT",
   "repository": {
