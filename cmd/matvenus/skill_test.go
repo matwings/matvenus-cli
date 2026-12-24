@@ -48,17 +48,17 @@ func TestSkillCommands(t *testing.T) {
 			}
 			checkedVersion = true
 			continue
-		case "--json config set api-url https://platform-test.matvenus.com":
-			t.Run("configure test site", func(t *testing.T) {
+		case "--json config set api-url https://platform.matvenus.com":
+			t.Run("configure production site", func(t *testing.T) {
 				t.Setenv("MATVENUS_API_URL", "")
 				if run(strings.Fields(command), io.Discard, io.Discard) != 0 {
-					t.Fatal("cannot configure test site")
+					t.Fatal("cannot configure production site")
 				}
 				var out bytes.Buffer
 				var config struct {
 					URL string `json:"api_url"`
 				}
-				if run([]string{"--json", "config", "show"}, &out, io.Discard) != 0 || json.Unmarshal(out.Bytes(), &config) != nil || config.URL != "https://platform-test.matvenus.com" {
+				if run([]string{"--json", "config", "show"}, &out, io.Discard) != 0 || json.Unmarshal(out.Bytes(), &config) != nil || config.URL != "https://platform.matvenus.com" {
 					t.Fatalf("unexpected saved configuration: %s", out.String())
 				}
 			})
