@@ -23,6 +23,7 @@ func TestSkillCommands(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
+	const productionURL = "https://open.matvenus.com"
 	const id = "00000000-0000-4000-8000-000000000001"
 	examples := regexp.MustCompile("`matvenus ([^`\\n]+)`").FindAllSubmatch(doc, -1)
 	var checkedVersion, checkedHelp, configured, validate, submit, retry, list bool
@@ -48,7 +49,7 @@ func TestSkillCommands(t *testing.T) {
 			}
 			checkedVersion = true
 			continue
-		case "--json config set api-url https://platform.matvenus.com":
+		case "--json config set api-url " + productionURL:
 			t.Run("configure production site", func(t *testing.T) {
 				t.Setenv("MATVENUS_API_URL", "")
 				if run(strings.Fields(command), io.Discard, io.Discard) != 0 {
@@ -58,7 +59,7 @@ func TestSkillCommands(t *testing.T) {
 				var config struct {
 					URL string `json:"api_url"`
 				}
-				if run([]string{"--json", "config", "show"}, &out, io.Discard) != 0 || json.Unmarshal(out.Bytes(), &config) != nil || config.URL != "https://platform.matvenus.com" {
+				if run([]string{"--json", "config", "show"}, &out, io.Discard) != 0 || json.Unmarshal(out.Bytes(), &config) != nil || config.URL != productionURL {
 					t.Fatalf("unexpected saved configuration: %s", out.String())
 				}
 			})

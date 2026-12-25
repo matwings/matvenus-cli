@@ -3,15 +3,15 @@
 [![CI](https://github.com/matwings/matvenus-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/matwings/matvenus-cli/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@matwings/matvenus-cli)](https://www.npmjs.com/package/@matwings/matvenus-cli)
 
-Use `matvenus` to browse the [MatwingsVenus Open Platform](https://platform.matvenus.com/) tool catalog, check prices, submit jobs and retrieve results from your terminal.
+Use `matvenus` to browse the [MatwingsVenus Open Platform](https://open.matvenus.com/) tool catalog, check prices, submit jobs and retrieve results from your terminal.
 
 ## Set up the CLI with an AI assistant
 
 Open this repository in an assistant that can run local commands, or attach [SKILL.md](https://github.com/matwings/matvenus-cli/blob/main/skills/matvenus/SKILL.md). Send this message:
 
-> Use the matvenus skill to install the latest stable MatVenus CLI from npm, configure https://platform.matvenus.com, guide me through browser sign-in and list five available tools.
+> Use the matvenus skill to install the latest stable MatVenus CLI from npm, configure https://open.matvenus.com, guide me through browser sign-in and list five available tools.
 
-> 请用 matvenus Skill 从 npm 安装最新版 MatVenus CLI，配置 https://platform.matvenus.com，引导我在浏览器登录，再列出 5 个可用工具。
+> 请用 matvenus Skill 从 npm 安装最新版 MatVenus CLI，配置 https://open.matvenus.com，引导我在浏览器登录，再列出 5 个可用工具。
 
 Complete the browser confirmation yourself. Keep the confirmation code and API keys out of chat. Install the Skill with `npx skills add matwings/matvenus-cli --skill matvenus` or use the copy in `skills/matvenus/SKILL.md`.
 
@@ -35,10 +35,10 @@ The package includes native Go executables for macOS and Linux (x64 and arm64) a
 
 ## Connect your account
 
-The following commands connect to the production site. For another deployment, use its HTTPS origin without a path such as `/v1`.
+To connect to production or switch from the previous domain, run the commands below. Saved credentials are specific to each site. If you set `MATVENUS_API_URL`, update it as well because it overrides the saved address. For another deployment, use its HTTPS origin without a path such as `/v1`.
 
 ```sh
-matvenus config set api-url https://platform.matvenus.com
+matvenus config set api-url https://open.matvenus.com
 matvenus config show
 matvenus login
 matvenus auth status
